@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NexOS | Terminal Interativo</title>
+    <style>
+        /* Variáveis de Cores e Estilo */
+        :root {
+            --bg-os: #0f111a;
+            --bg-window: #1a1c29;
+            --bg-terminal: #0d0f17;
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+            --accent: #38bdf8;
+            --border-color: #334155;
+            --success: #4ade80;
+            --error: #ef4444;
+            --info: #eab308;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-os);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Barra superior */
+        .topbar {
+            background-color: var(--bg-window);
+            border-bottom: 1px solid var(--border-color);
+            padding: 8px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        /* Área de Trabalho */
+        .desktop {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 20px;
+            padding: 20px;
+            flex-grow: 1;
+            min-height: 0; /* Necessário para o scroll funcionar no grid/flex */
+        }
+
+        /* Janelas */
+        .window {
+            background-color: var(--bg-window);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+        }
+
+        .window-header {
+            background-color: rgba(255, 255, 255, 0.02);
+            padding: 12px 20px;
+            border-bottom: 1px solid var(--border-color);
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .category-title {
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-top: 10px;
+            margin-bottom: 5px;
+            padding-left: 5px;
+        }
+
+        /* Painel de Comandos */
+        .command-content {
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
+
+        .command {
+            background-color: rgba(255, 255, 255, 0.03);
+            border: 1px solid transparent;
+            padding: 10px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: 'Fira Code', 'Courier New', Courier, monospace;
+            font-size: 0.8rem;
+            color: var(--accent);
+            text-align: left;
+            transition: all 0.2s ease;
+        }
+
+        .command:hover {
+            background-color: rgba(56, 189, 248, 0.1);
+            border-color: var(--accent);
+            transform: translateX(4px);
+        }
+
+        /* Terminal Estilos */
+        .terminal-window { background-color: var(--bg-terminal); }
+
+        .window-controls { display: flex; gap: 6px; }
+        .control-dot { width: 12px; height: 12px; border-radius: 50%; }
+        .dot-red { background-color: #ef4444; }
+        .dot-yellow { background-color: #f59e0b; }
+        .dot-green { background-color: #10b981; }
+
+        #terminal-body {
+            padding: 20px;
+            overflow-y: auto;
+            flex-grow: 1;
+            font-family: 'Fira Code', 'Courier New', Courier, monospace;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            cursor: text;
+        }
+
+        .log-entry { margin-bottom: 8px; display: flex; gap: 10px; }
+        .log-prompt { color: var(--success); white-space: nowrap; }
+        .log-output { color: var(--text-main); }
+        .log-error { color: var(--error); }
+
+        /* Input do Terminal */
+        .input-line {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        #cmd-input {
+            background: transparent;
+            border: none;
+            color: var(--text-main);
+            font-family: inherit;
+            font-size: inherit;
+            outline: none;
+            flex-grow: 1;
+            width: 100%;
+        }
+
+        /* Painel de Eventos do Sistema (Log Inferior) */
+        .system-log-panel {
+            height: 160px;
+            background-color: var(--bg-window);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            box-shadow: 0 -5px 15px rgba(0,0,0,0.2);
+        }
+
+        .system-log-header {
+            background-color: rgba(0,0,0,0.3);
+            padding: 8px 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        #system-log-content {
+            padding: 10px 20px;
+            overflow-y: auto;
+            flex-grow: 1;
+            font-family: 'Fira Code', 'Courier New', Courier, monospace;
+            font-size: 0.8rem;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .sys-time { color: var(--text-muted); }
+        .sys-status-success { color: var(--success); font-weight: bold; }
+        .sys-status-error { color: var(--error); font-weight: bold; }
+        .sys-status-info { color: var(--info); font-weight: bold; }
+
+    </style>
+</head>
+<body>
+
+    <div class="topbar">
+        <div>NexOS Workspace</div>
+        <div>Terminal Ativo | Sistema Estável</div>
+    </div>
+
+    <div class="desktop">
+        
+        <div class="window">
+            <div class="window-header">📚 Comandos (Clique ou Digite)</div>
+            <div class="command-content" id="command-list">
+                
+                <div class="category-title">Administração & Sistema</div>
+                <button class="command" data-output="Atualizando lista de pacotes...<br>Lendo listas de pacotes... Pronto.">sudo apt update</button>
+                <button class="command" data-output="Calculando atualização... Pronto.<br>0 pacotes atualizados, 0 novos instalados.">sudo apt upgrade</button>
+                <button class="command" data-output="Lendo listas de pacotes... Pronto.<br>O pacote foi instalado com sucesso.">sudo apt install [pacote]</button>
+                <button class="command" data-output="Removendo pacote...<br>Processamento de gatilhos para man-db... Pronto.">sudo apt remove [pacote]</button>
+                <button class="command" data-output="Limpando dependências não utilizadas...<br>Espaço em disco liberado.">sudo apt autoremove</button>
+                <button class="command" data-output="Linux NexOS 6.5.0-generic x86_64 GNU/Linux">uname -a</button>
+                <button class="command" data-output="Sist. Arq.      Tam. Usado Disp. Uso% Montado em<br>/dev/sda1        50G   20G   28G  42% /">df -h</button>
+                <button class="command" data-output="               total        used        free      shared  buff/cache   available<br>Mem:           15934        4021       11913         120        2150       11500">free -m</button>
+                <button class="command" data-output="PID USER      PR  NI    VIRT    RES    SHR S  %CPU %MEM     TIME+ COMMAND<br>  1 root      20   0  168340  11452   8356 S   0.0  0.1   0:02.13 systemd">top</button>
+                <button class="command" data-output="user     tty1         2026-04-22 09:00">who</button>
+                <button class="command" data-output="1  sudo apt update<br>2  clear<br>3  history">history</button>
+                <button class="command" data-output="drwxr-xr-x 2 user user 4096 Apr 22 10:00 Documents<br>-rw-r--r-- 1 user user   42 Apr 22 10:15 config.txt">ls -l</button>
+                <button class="command" data-output="Limpando a tela do terminal...">clear</button>
+                <button class="command" data-output="/home/user">pwd</button>
+                <button class="command" data-output="Diretório '[dir]' criado com sucesso.">mkdir [dir]</button>
+                <button class="command" data-output="Arquivo ou diretório removido.">rm -rf [dir]</button>
+                <button class="command" data-output="Cópia concluída com sucesso.">cp [origem] [destino]</button>
+                <button class="command" data-output="Arquivo movido/renomeado com sucesso.">mv [origem] [destino]</button>
+                <button class="command" data-output="Conteúdo do arquivo:<br>root:x:0:0:root:/root:/bin/bash<br>daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin">cat [arquivo]</button>
+                <button class="command" data-output="Apr 22 10:00:01 nexos CRON[1234]: (root) CMD ( /usr/local/bin/script.sh )<br>Aguardando novas entradas de log...">tail -f /var/log/syslog</button>
+                <button class="command" data-output="[ERRO] Falha de segmentação no módulo principal.<br>[ERRO] Conexão com o banco de dados perdida.">grep "erro" /var/log/syslog</button>
+                <button class="command" data-output="Permissões alteradas. Novo modo: rwxr-xr-x">chmod 755 [arquivo]</button>
+                <button class="command" data-output="Proprietário e grupo alterados para user:user.">chown user:user [arquivo]</button>
+                <button class="command" data-output="USER       PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND<br>root         1  0.0  0.0 168340 11452 ?        Ss   08:00   0:02 /sbin/init">ps aux</button>
+                <button class="command" data-output="Sinal SIGKILL enviado. Processo encerrado.">kill -9 [pid]</button>
+                <button class="command" data-output="1.5G    /home/user">du -sh /home/user</button>
+                <button class="command" data-output="/home/<br>/home/user/<br>/home/user/docs/<br>Arquivo compactado gerado: backup.tar.gz">tar -czvf backup.tar.gz /home</button>
+                <button class="command" data-output="Novo usuário criado.<br>Diretório home alocado.">useradd [novo_usuario]</button>
+                <button class="command" data-output="Alterando senha para user.<br>(current) UNIX password:<br>Senha atualizada com sucesso.">passwd</button>
+                <button class="command" data-output="● sshd.service - OpenSSH server daemon<br>   Loaded: loaded (/lib/systemd/system/ssh.service; enabled)<br>   Active: active (running) since Wed 2026-04-22 08:00:00">systemctl status sshd</button>
+
+                <div class="category-title" style="margin-top: 20px;">Redes & Conectividade</div>
+                <button class="command" data-output="eth0: flags=4163&lt;UP,BROADCAST,RUNNING&gt;  mtu 1500<br>        inet 192.168.1.100  netmask 255.255.255.0  broadcast 192.168.1.255">ifconfig</button>
+                <button class="command" data-output="PING google.com (142.250.190.46) 56(84) bytes of data.<br>64 bytes from 142.250.190.46: icmp_seq=1 ttl=115 time=12.4 ms<br>--- google.com ping statistics ---<br>4 packets transmitted, 4 received, 0% packet loss">ping -c 4 google.com</button>
+                <button class="command" data-output="1: lo: &lt;LOOPBACK,UP,LOWER_UP&gt; mtu 65536<br>    inet 127.0.0.1/8 scope host lo<br>2: eth0: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1500<br>    inet 192.168.1.100/24 scope global eth0">ip a</button>
+                <button class="command" data-output="Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name<br>tcp        0      0 0.0.0.0:22              0.0.0.0:* LISTEN      850/sshd">netstat -tulpn</button>
+                <button class="command" data-output="traceroute to 8.8.8.8 (8.8.8.8), 30 hops max, 60 byte packets<br> 1  192.168.1.1 (192.168.1.1)  2.123 ms<br> 2  10.0.0.1 (10.0.0.1)  15.432 ms<br> 3  dns.google (8.8.8.8)  25.678 ms">traceroute 8.8.8.8</button>
+                <button class="command" data-output="Server:         8.8.8.8<br>Address:        8.8.8.8#53<br><br>Non-authoritative answer:<br>Name:   google.com<br>Address: 142.250.190.46">nslookup google.com</button>
+                <button class="command" data-output="203.0.113.42">curl ifconfig.me</button>
+                <button class="command" data-output="Total: 250 (kernel 270)<br>TCP:   15 (estab 5, closed 2, orphaned 0, synrecv 0, timewait 2/0), ports 0">ss -s</button>
+                <button class="command" data-output="Status: active<br><br>To                         Action      From<br>--                         ------      ----<br>22/tcp                     ALLOW       Anywhere">sudo ufw status</button>
+                <button class="command" data-output="HTTP request sent, awaiting response... 200 OK<br>Length: 10240 (10K) [application/zip]<br>Saving to: 'arquivo.zip'<br><br>100%[===================>] 10,240      --.-K/s   in 0.01s">wget http://exemplo.com/arquivo.zip</button>
+            </div>
+        </div>
+
+        <div class="window terminal-window">
+            <div class="window-header" style="justify-content: space-between;">
+                <div class="window-controls">
+                    <div class="control-dot dot-red"></div>
+                    <div class="control-dot dot-yellow"></div>
+                    <div class="control-dot dot-green"></div>
+                </div>
+                <span style="color: var(--text-muted); font-size: 0.85rem;">user@nexos: ~</span>
+                <div style="width: 42px;"></div>
+            </div>
+            
+            <div id="terminal-body">
+                <div id="log-history">
+                    <div class="log-entry">
+                        <span class="log-output">NexOS Terminal v2.0. Digite 'clear' para limpar a tela.</span>
+                    </div>
+                </div>
+                
+                <div class="input-line">
+                    <span class="log-prompt">user@nexos:~$</span>
+                    <input type="text" id="cmd-input" autocomplete="off" autofocus spellcheck="false">
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="system-log-panel">
+        <div class="system-log-header">📋 Log de Eventos do Sistema Operacional</div>
+        <div id="system-log-content">
+            <div><span class="sys-time">[00:00:00]</span> <span class="sys-status-info">[INFO]</span>: NexOS inicializado com sucesso. Aguardando interações...</div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const commandList = document.getElementById('command-list');
+            const terminalBody = document.getElementById('terminal-body');
+            const logHistory = document.getElementById('log-history');
+            const cmdInput = document.getElementById('cmd-input');
+            const systemLogContent = document.getElementById('system-log-content');
+
+            // 1. Cria o banco de dados de comandos lendo do HTML
+            const commandDB = {};
+            document.querySelectorAll('.command').forEach(btn => {
+                const cmdText = btn.textContent.trim();
+                const outputText = btn.getAttribute('data-output');
+                commandDB[cmdText] = outputText;
+            });
+
+            // Função para registrar no log de eventos inferior
+            function addSystemLog(cmd, statusStr) {
+                const now = new Date();
+                const timeStr = now.toLocaleTimeString('pt-BR', { hour12: false });
+                let statusClass = 'sys-status-success';
+                let tag = '[SUCESSO]';
+
+                if (statusStr === 'error') {
+                    statusClass = 'sys-status-error';
+                    tag = '[ERRO]';
+                } else if (statusStr === 'info') {
+                    statusClass = 'sys-status-info';
+                    tag = '[INFO]';
+                }
+
+                const logEntry = `<div><span class="sys-time">[${timeStr}]</span> <span class="${statusClass}">${tag}</span>: Comando executado: <strong>${cmd}</strong></div>`;
+                systemLogContent.insertAdjacentHTML('beforeend', logEntry);
+                systemLogContent.scrollTop = systemLogContent.scrollHeight;
+            }
+
+            // Função central para executar comandos
+            function executeCommand(cmd) {
+                const cleanCmd = cmd.trim();
+                if (!cleanCmd) return;
+
+                // Limpa o terminal
+                if (cleanCmd === 'clear') {
+                    logHistory.innerHTML = '';
+                    addSystemLog('clear', 'info');
+                    return;
+                }
+
+                // Busca a resposta no banco ou gera erro
+                let output = commandDB[cleanCmd];
+                let isError = false;
+
+                if (!output) {
+                    output = `bash: ${cleanCmd}: comando não encontrado`;
+                    isError = true;
+                    addSystemLog(cleanCmd, 'error');
+                } else {
+                    addSystemLog(cleanCmd, 'success');
+                }
+
+                // Monta a nova linha do log no terminal
+                const logHTML = `
+                    <div class="log-entry">
+                        <span class="log-prompt">user@nexos:~$</span>
+                        <span class="log-command">${cleanCmd}</span>
+                    </div>
+                    <div class="log-entry" style="margin-bottom: 15px;">
+                        <span class="log-output ${isError ? 'log-error' : ''}">${output}</span>
+                    </div>
+                `;
+
+                logHistory.insertAdjacentHTML('beforeend', logHTML);
+                terminalBody.scrollTop = terminalBody.scrollHeight;
+            }
+
+            // 2. Ouvinte para digitação no terminal (Enter)
+            cmdInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    executeCommand(cmdInput.value);
+                    cmdInput.value = '';
+                }
+            });
+
+            // 3. Ouvinte para cliques na lista (Delegação de Eventos)
+            commandList.addEventListener('click', (event) => {
+                const button = event.target.closest('.command');
+                if (button) {
+                    executeCommand(button.textContent);
+                    cmdInput.focus();
+                }
+            });
+
+            // 4. Mantém o foco no input ao clicar na janela do terminal
+            terminalBody.addEventListener('click', () => {
+                cmdInput.focus();
+            });
+        });
+    </script>
+
+</body>
+</html>
